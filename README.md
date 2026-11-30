@@ -5,12 +5,20 @@ It can load content on any subject into digital flashcards for studying convenie
 I built flashcards4u to learn the Spring Boot framework, but it was also instrumental in achieving lifetime
 certification in French at B2 level. As of 2026, the hosted app serves my english-to-french content.
 
-Click the card to toggle between front and back. Click the 'next' button to view the subsequent card.
 <p align="center">
-  <img src="./docs/images/flashcards4u-two-screens-sans-title-compressed.jpg" height="300" style="margin-right: 10px;" />
+  <img src="./docs/images/flashcards4u-peeking-stack-compressed.jpg" height="300" style="margin-right: 10px;" />
 </p>
 
-## Project Structure
+<p align="center"><em>Click the card to toggle between front and back. Click the 'next' button to view the subsequent card.</em></p>
+
+## Architecture
+
+### Technology
+* Java 21
+* Spring Boot 3.4.0
+* Maven 3
+
+### Project Structure
 ```
 flashcards4u/                            # project root
 ├── pom.xml                              # configuration and dependencies
@@ -18,30 +26,30 @@ flashcards4u/                            # project root
 │   
 ├── src/main/java/.../flashcards4u/      # java package
 │   │
-│   ├── controller/                      # HTTP concerns                         
+│   ├── controller/                      # HTTP concerns
 │   │   ├── DeckController.java          # REST endpoints
 │   │   └── RootController.java          # serves index.html to frontend
 │   │
+│   ├── exception/                       # custom exceptions mapped to HTTP status codes
 │   ├── model/                           # domain objects (internal representation of data)
 │   ├── response/                        # data transfer objects (DTOs) for JSON serialization
 │   └── service/                         # business logic
 │
-├── src/main/resources/static/           # static resources
-│   ├── csv/                             # flashcard content; analogous to a database
-│   ├── index.html                       # frontend entry point
-│   └── source.js                        # frontend logic (AJAX, card rendering, animations)
+├── src/main/resources/
+│   ├── application.properties           # app configuration
+│   └── static/                          # static resources
+│       ├── csv/                         # flashcard content (serialized data)
+│       ├── index.html                   # frontend entry point
+│       ├── main.css                     # styles
+│       ├── jquery.min.js                # bundled jQuery
+│       └── source.js                    # frontend logic (AJAX, card rendering, animations)
 │
 └── src/test/                            # test suite
 ```
 
 ## Development
 
-### Dependencies
-* Java 21
-* Spring Boot 3.4.0
-* Maven 3
-
-Validate your environment:
+### Validate your environment and dependencies
 ```
 java -version    # must be 21+
 
@@ -55,7 +63,7 @@ java -version    # must be 21+
 java -jar target/flashcards4u-4.0.0-SNAPSHOT.jar
 ```
 
-### Configuration
+### Configure
 The app uses Spring Boot defaults. 
 To customize settings, edit `src/main/resources/application.properties`. For example, add `server.port=9090`.
 
@@ -63,34 +71,36 @@ To customize settings, edit `src/main/resources/application.properties`. For exa
 * From command line: `./mvnw spring-boot:run`
 * Navigate to `http://localhost:8080/` in browser
 
-### Testing
-    ```
-    ./mvnw test
+### Test
+```
+./mvnw test
 
-    # run a single test class
-    ./mvnw test -Dtest=DeckServiceTest
+# run a single test class
+./mvnw test -Dtest=DeckServiceTest
 
-    # print out logs
-    ./mvnw test -X
+# run with Maven debug output
+./mvnw test -X
 
-    # build from scratch and execute tests
-    ./mvnw clean test
-    ```
+# build from scratch and execute tests
+./mvnw clean test
+```
 
 ### Troubleshooting
-* **`./mvnw: Permission denied`:** The Maven wrapper script needs execute permission. Run `chmod +x mvnw`.
-* **CSV file not found at runtime:** The filepath passed to the `/v1/deck` endpoint is resolved from the classpath root. Ensure the CSV file is in `src/main/resources/static/csv/` and the filepath matches (e.g., `static/csv/flashcard_content.csv`).
-* **CSV parsing errors:** Verify the CSV has the required header (`question,answer,category`) and that no field values contain `<`, `>`, or `&`.
 
-## Content Source
+* **`./mvnw: Permission denied`:** The Maven wrapper script needs execute permission. Run `chmod +x mvnw`.
+* **`404` for a deck:** The deck name in the URL must be a key in `DECK_PATHS` in `DeckController.java`.
+* **CSV file not found at runtime (`500`):** Paths in `DECK_PATHS` are resolved from the classpath root. Ensure the CSV file is in `src/main/resources/static/csv/` and the path matches (e.g., `static/csv/english_to_french.csv`).
+* **CSV parsing errors (`500`):** Verify the CSV has the required header (`question,answer,category`) and that no field values contain `"`, `<`, or `>`.
+
+## Flashcard Content Sources
 
 Content is served from CSV files that anyone can type from scratch or generate using LLM agents.
-The structure is extremely constrained: three required fields, no conversion of values to types.
+The structure is very constrained: three required fields, no conversion of values to types.
 
-### To change the content source
-- Add a CSV file with the following categories to `src/main/resources/static/csv/`.
-- Declare a new key-value pair in `DECK_PATHS` that routes to the csv file.
-- Update the url on `source.js` to use the new key.
+### To add or change a deck
+- Add a CSV file with the header `question,answer,category` to `src/main/resources/static/csv/`.
+- Add a key-value pair to `DECK_PATHS` in `DeckController.java` that maps a deck name to the CSV file.
+- Update the url in `source.js` to use the new deck name.
 
 The below example would serve three flashcards to the frontend.
 ```csv
@@ -102,7 +112,7 @@ thirty,trente,numbers
 
 ### API
 
-The backend exposes an endpoint for retrieving a deck (the content source):
+The backend exposes an endpoint for retrieving a deck:
 - **`GET /v1/decks/{deckName}`**
 
 For example: GET /v1/decks/english-to-french.
@@ -115,37 +125,33 @@ Example response:
   "cards": [
     { "id": 1, "question": "a cat", "answer": "un chat", "category": "nouns" },
     { "id": 2, "question": "demanding", "answer": "exigeant(e)", "category": "adjectives" },
-    { "id": 3, "question": "thirty", "answer": "trente", "category": "numbers" }]
-   }
+    { "id": 3, "question": "thirty", "answer": "trente", "category": "numbers" }
+  ]
+}
 ```
 
-- Returns `400` error with informative message if the url does not route to a key in the `DECK_PATH`.
+Errors:
+- `404` if the deck name is not a key in `DECK_PATHS`.
+- `500` if the deck's CSV file is missing or cannot be parsed.
 
 ### Character restrictions and transformations
 
-CSV and HTML have different character constraints. So some things that could be stored in a CSV file cannot be served well via HTML and vice-versa.
+CSV and HTML have different character constraints. Some things that could be stored in a CSV file cannot be served well via HTML and vice-versa. To ensure readability in the browser...
 
-These characters are not allowed in the CSV files to ensure readability in the browser.
-* `<`
-* `>`
-* `"`
+- **forbidden characters (validated in test suite):** `<`, `>`, `"`
 
-This app performs the following mutation to permit the display of commas in the browser, which are reserved as separators in CSV files.
-* backtick -> comma
+- **transformations:** The app transforms `backticks` to `commas` so that you can add a comma to a flashcard, even though it is reserved as a separator in CSV files.
 
 ### Why use CSV files instead of a database? 
 
-TLDR: eases CRUD operations across hundreds or thousands of human-readable items
+- Reduces unnecessary complexity and overhead.
+- Eases CRUD operations across hundreds or thousands of human-readable items.
 
-For me, the creation of a flashcard is just as impactful as the review. 
+_For me, the creation of a flashcard is just as impactful as the review. 
 It forces me to write out the logic, which crystallizes the learning.
-And the flashcards should evolve to capture new understanding as more is learned about a domain.
-
-So the desire for a digital solution with easy add/edit capability drove the development of this app.
-CSV meets this need well while providing sufficient structure to the data. 
-It's easy for any human user to update, regardless of technical background. 
-The use of a separate database would inhibit all CRUD operations by forcing the user to make changes through a controlled interface.
+And flashcards should be easy to evolve to capture deeper understanding as one learns.
+So the CSV format is ideal for my use case. Additionally, CSV files are easy for non-developers to update._
 
 ## Future Development
-* Integration with Generative AI service to allow the user to gain additional context about the topic of a flashcard without leaving the app.
-* Add UI filters for category and content source. 
+* Agentic harness and LLM integration so user can get additional context about the topic of a flashcard without leaving the app
+* User can filter by category and deck
